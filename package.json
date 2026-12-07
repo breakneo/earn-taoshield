@@ -1,0 +1,24 @@
+{
+  "name": "taoshield-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TaoShield — Multi-Subnet Web3 Anti-Scam, On-Chain Contract & Deepfake Verification Desk powered by 6 Bittensor Subnets",
+  "packageManager": "pnpm@11.4.0",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @taoshield/web dev",
+    "build": "pnpm -r --workspace-concurrency=1 build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm --filter @taoshield/core test && pnpm --filter @taoshield/cli test",
+    "test:live": "TAOSHIELD_LIVE_TEST=1 pnpm --filter @taoshield/core test:live",
+    "verify": "pnpm --filter @taoshield/cli exec tsx src/index.ts verify",
+    "mcp": "pnpm --filter @taoshield/cli exec tsx src/index.ts mcp"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1"
+  }
+}
