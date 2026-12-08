@@ -95,7 +95,7 @@ export function VerdictBanner({ report, lang }: VerdictBannerProps) {
               <span className="font-mono text-xs text-slate-400">ID: {report.id}</span>
               <span className="inline-flex items-center gap-1 font-mono text-xs text-slate-400">
                 <Clock className="h-3 w-3" />
-                {report.totalLatencyMs}ms · {report.liveSubnetsCount}/{report.totalSubnetsCount} Live Subnets
+                {report.totalLatencyMs}ms · {report.liveSubnetsCount}/{report.totalSubnetsCount} {t.liveSubnetsUnit}
               </span>
             </div>
             <h2 className="mt-1.5 text-lg font-bold text-slate-50">{report.headline}</h2>

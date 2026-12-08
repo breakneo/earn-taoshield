@@ -8,6 +8,7 @@ interface InputWorkbenchProps {
   text: string;
   image?: ImageInput;
   loading: boolean;
+  activePresetId?: string | null;
   error?: string | null;
   onTextChange: (val: string) => void;
   onImageChange: (img?: ImageInput) => void;
@@ -20,6 +21,7 @@ export function InputWorkbench({
   text,
   image,
   loading,
+  activePresetId,
   error,
   onTextChange,
   onImageChange,
@@ -116,9 +118,7 @@ export function InputWorkbench({
                   <div className="truncate font-mono text-xs font-medium text-emerald-300">
                     {image.fileName ?? 'attached-image.png'}
                   </div>
-                  <div className="text-[11px] text-slate-400">
-                    Ready for SN34 BitMind & metadata forensics
-                  </div>
+                  <div className="text-[11px] text-slate-400">{t.imageReadyHint}</div>
                 </div>
                 <button
                   type="button"
@@ -145,9 +145,8 @@ export function InputWorkbench({
 
           <button
             type="button"
-            disabled={loading}
             onClick={onVerify}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 text-sm font-semibold text-slate-950 shadow-[0_0_24px_rgba(16,185,129,0.28)] transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-emerald-500 px-5 py-3 text-sm font-semibold text-slate-950 shadow-[0_0_24px_rgba(16,185,129,0.28)] transition hover:bg-emerald-400"
           >
             {loading ? (
               <>
@@ -171,18 +170,17 @@ export function InputWorkbench({
         )}
       </div>
 
-      {/* 4 Live One-Click Demo Cases */}
+      {/* 4 Live One-Click Demo Cases — never disabled during loading so users can interrupt & switch immediately */}
       <div className="mt-4">
-        <div className="mb-2 flex items-center justify-between px-1">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-1 px-1">
           <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-slate-400">
             {t.livePresetsLabel}
           </span>
-          <span className="font-mono text-[11px] text-slate-500">
-            Click any case to run live multi-subnet verification
-          </span>
+          <span className="font-mono text-[11px] text-slate-500">{t.presetsHint}</span>
         </div>
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           {DEMO_PRESETS.map((preset) => {
+            const isActive = activePresetId === preset.id;
             const dotColor =
               preset.expectedVerdict === 'HIGH_RISK_SCAM'
                 ? 'bg-rose-400'
@@ -193,9 +191,12 @@ export function InputWorkbench({
               <button
                 key={preset.id}
                 type="button"
-                disabled={loading}
                 onClick={() => onSelectPreset(preset)}
-                className="group rounded-xl border border-slate-800/90 bg-slate-900/60 p-3 text-left transition hover:border-emerald-500/40 hover:bg-slate-900/95 disabled:opacity-60"
+                className={`group rounded-xl border p-3 text-left transition ${
+                  isActive
+                    ? 'border-emerald-500/60 bg-slate-900/95 shadow-[0_0_16px_rgba(16,185,129,0.14)]'
+                    : 'border-slate-800/90 bg-slate-900/60 hover:border-emerald-500/40 hover:bg-slate-900/95'
+                }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex items-center gap-1.5 font-mono text-[10px] font-medium text-slate-400">
@@ -203,7 +204,7 @@ export function InputWorkbench({
                     {preset.badge}
                   </span>
                   <span className="font-mono text-[10px] text-emerald-400 opacity-0 transition group-hover:opacity-100">
-                    RUN →
+                    {t.runChip}
                   </span>
                 </div>
                 <div className="mt-1 text-xs font-semibold text-slate-100">

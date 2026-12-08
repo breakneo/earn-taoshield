@@ -8,7 +8,8 @@ import {
   type VerificationReport,
   verifyClaim,
 } from '@taoshield/core';
-import { useCallback, useEffect, useState } from 'react';
+import { Loader2, Radio } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ByokDrawer } from './components/ByokDrawer';
 import { CostPanel } from './components/CostPanel';
 import { EvidenceDetails } from './components/EvidenceDetails';
@@ -20,6 +21,15 @@ import { COPY, type Lang } from './i18n';
 
 const STORAGE_KEYS_KEY = 'taoshield_byok_v1';
 const STORAGE_PROXY_KEY = 'taoshield_proxy_v1';
+
+const SUBNET_SCAN_CHIPS = [
+  'SN19 · Blockmachine RPC',
+  'SN6 · Numinous DKG',
+  'SN34 · BitMind Forensics',
+  'SN13 · Data Universe',
+  'SN64 · Chutes TEE',
+  'SN22 · Desearch',
+];
 
 function loadStoredKeys(): ApiKeysConfig {
   try {
@@ -38,6 +48,30 @@ function loadStoredProxy(): string {
   }
 }
 
+/** Combine an outer AbortSignal with an optional per-request timeout signal safely */
+function createAbortableFetch(outerSignal: AbortSignal): typeof fetch {
+  return (input, init) => {
+    const existingSignal = init?.signal;
+    let combinedSignal: AbortSignal = outerSignal;
+    if (existingSignal) {
+      if (typeof AbortSignal.any === 'function') {
+        combinedSignal = AbortSignal.any([outerSignal, existingSignal]);
+      } else {
+        const relay = new AbortController();
+        const abortRelay = () => relay.abort();
+        if (outerSignal.aborted || existingSignal.aborted) {
+          relay.abort();
+        } else {
+          outerSignal.addEventListener('abort', abortRelay, { once: true });
+          existingSignal.addEventListener('abort', abortRelay, { once: true });
+        }
+        combinedSignal = relay.signal;
+      }
+    }
+    return fetch(input, { ...init, signal: combinedSignal });
+  };
+}
+
 export function App() {
   const [lang, setLang] = useState<Lang>('en');
   const [text, setText] = useState('');
@@ -49,41 +83,67 @@ export function App() {
   const [health, setHealth] = useState<SubnetHealthStatus[]>([]);
   const [healthLoading, setHealthLoading] = useState(true);
   const [loading, setLoading] = useState(false);
+  const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<VerificationReport | null>(null);
+
+  // Monotonic run counter + AbortController prevent stale slow responses from overwriting newer runs
+  const runIdRef = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const resultsRef = useRef<HTMLDivElement | null>(null);
 
   const t = COPY[lang];
 
   const activeKeysCount = Object.values(apiKeys).filter((v) => Boolean(v?.trim())).length;
 
-  const refreshHealth = useCallback(
-    async (keys: ApiKeysConfig, proxy: string) => {
-      setHealthLoading(true);
-      try {
-        const res = await checkSubnetsHealth({
-          apiKeys: keys,
-          proxyBaseUrl: proxy || undefined,
-        });
-        setHealth(res);
-      } finally {
-        setHealthLoading(false);
-      }
-    },
-    [],
-  );
+  const refreshHealth = useCallback(async (keys: ApiKeysConfig, proxy: string) => {
+    setHealthLoading(true);
+    try {
+      const res = await checkSubnetsHealth({
+        apiKeys: keys,
+        proxyBaseUrl: proxy || undefined,
+      });
+      setHealth(res);
+    } finally {
+      setHealthLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     void refreshHealth(apiKeys, proxyBaseUrl);
   }, [apiKeys, proxyBaseUrl, refreshHealth]);
 
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
+
+  const scrollResultsIntoView = useCallback(() => {
+    requestAnimationFrame(() => {
+      resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }, []);
+
   const executeVerify = useCallback(
-    async (claimText: string, claimImage?: ImageInput) => {
+    async (claimText: string, claimImage?: ImageInput, presetId: string | null = null) => {
       if (!claimText.trim() && !claimImage) {
         setError(t.emptyError);
         return;
       }
+
+      // Cancel any in-flight verification and stamp a fresh monotonic runId
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+      const runId = ++runIdRef.current;
+
+      setActivePresetId(presetId);
       setError(null);
+      setReport(null);
       setLoading(true);
+      scrollResultsIntoView();
+
       try {
         const result = await verifyClaim(
           {
@@ -93,23 +153,29 @@ export function App() {
           {
             apiKeys,
             proxyBaseUrl: proxyBaseUrl || undefined,
+            fetchFn: createAbortableFetch(controller.signal),
           },
         );
+        if (runId !== runIdRef.current) return;
         setReport(result);
+        scrollResultsIntoView();
       } catch (e) {
+        if (runId !== runIdRef.current) return;
         setError(e instanceof Error ? e.message : String(e));
       } finally {
-        setLoading(false);
+        if (runId === runIdRef.current) {
+          setLoading(false);
+        }
       }
     },
-    [apiKeys, proxyBaseUrl, t.emptyError],
+    [apiKeys, proxyBaseUrl, scrollResultsIntoView, t.emptyError],
   );
 
   const handleSelectPreset = (preset: DemoPreset) => {
     const demoImage = preset.includeSyntheticAiImage ? createSyntheticAiDemoImage() : undefined;
     setText(preset.text);
     setImage(demoImage);
-    void executeVerify(preset.text, demoImage);
+    void executeVerify(preset.text, demoImage, preset.id);
   };
 
   const handleSaveByok = (keys: ApiKeysConfig, proxy: string) => {
@@ -140,25 +206,63 @@ export function App() {
           text={text}
           image={image}
           loading={loading}
+          activePresetId={activePresetId}
           error={error}
-          onTextChange={setText}
+          onTextChange={(val) => {
+            setText(val);
+            setActivePresetId(null);
+          }}
           onImageChange={setImage}
-          onVerify={() => void executeVerify(text, image)}
+          onVerify={() => void executeVerify(text, image, activePresetId)}
           onSelectPreset={handleSelectPreset}
         />
 
-        {report && (
-          <div className="space-y-6 pt-2">
-            <VerdictBanner report={report} lang={lang} />
-            <SubnetGrid subnets={report.subnets} lang={lang} />
-            <EvidenceDetails
-              heuristics={report.heuristics}
-              imageForensics={report.imageForensics}
-              lang={lang}
-            />
-            <CostPanel cost={report.costComparison} lang={lang} />
-          </div>
-        )}
+        {/* Results / Live Scanning Region with smooth auto-scroll anchor */}
+        <div ref={resultsRef} className="scroll-mt-20 space-y-6 pt-2">
+          {loading && (
+            <section
+              aria-live="polite"
+              className="glass-panel rounded-2xl border-emerald-500/35 p-6 shadow-2xl"
+            >
+              <div className="flex items-start gap-3.5">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-emerald-500/35 bg-emerald-500/12 text-emerald-400">
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-base font-semibold text-slate-100">{t.scanningTitle}</h2>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-400">
+                    {t.scanningSubtitle}
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {SUBNET_SCAN_CHIPS.map((label) => (
+                  <div
+                    key={label}
+                    className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/75 px-3 py-2 font-mono text-[11px] text-slate-300"
+                  >
+                    <Radio className="h-3.5 w-3.5 shrink-0 animate-pulse text-emerald-400" />
+                    <span className="truncate">{label}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {!loading && report && (
+            <>
+              <VerdictBanner report={report} lang={lang} />
+              <SubnetGrid subnets={report.subnets} lang={lang} />
+              <EvidenceDetails
+                heuristics={report.heuristics}
+                imageForensics={report.imageForensics}
+                lang={lang}
+              />
+              <CostPanel cost={report.costComparison} lang={lang} />
+            </>
+          )}
+        </div>
       </main>
 
       <footer className="border-t border-slate-800/70 py-5 text-center font-mono text-[11px] text-slate-500">

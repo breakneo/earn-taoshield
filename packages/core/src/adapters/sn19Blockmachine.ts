@@ -220,7 +220,15 @@ export async function runSn19Blockmachine(
       .catch(() => undefined);
 
     const inspections: ContractInspectionResult[] = [];
-    const addressesToCheck = entities.evmAddresses.slice(0, 2);
+    const seenAddresses = new Set<string>();
+    const addressesToCheck: string[] = [];
+    for (const addr of entities.evmAddresses) {
+      const normalized = addr.toLowerCase();
+      if (seenAddresses.has(normalized)) continue;
+      seenAddresses.add(normalized);
+      addressesToCheck.push(addr);
+      if (addressesToCheck.length >= 2) break;
+    }
 
     if (addressesToCheck.length > 0) {
       for (const addr of addressesToCheck) {
@@ -313,9 +321,10 @@ export async function runSn19Blockmachine(
       });
     }
 
+    const uniqueSummaries = [...new Set(inspections.map((i) => i.summary))];
     const summary =
-      inspections.length > 0
-        ? inspections.map((i) => i.summary).join(' ')
+      uniqueSummaries.length > 0
+        ? uniqueSummaries.join(' ')
         : `No EVM address in claim; SN19 RPC verified live (${chain.toUpperCase()} block #${
             latestBlockNumber?.toLocaleString() ?? 'N/A'
           }${taoHealth ? `, Bittensor ${taoHealth.peers} peers` : ''}).`;

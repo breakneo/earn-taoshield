@@ -1,6 +1,6 @@
 import type { ApiKeysConfig } from '@taoshield/core';
 import { KeyRound, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { COPY, type Lang } from '../i18n';
 
 interface ByokDrawerProps {
@@ -24,11 +24,35 @@ export function ByokDrawer({
   const [draft, setDraft] = useState<ApiKeysConfig>(apiKeys);
   const [draftProxy, setDraftProxy] = useState(proxyBaseUrl);
 
+  useEffect(() => {
+    if (!open) return;
+    setDraft(apiKeys);
+    setDraftProxy(proxyBaseUrl);
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, apiKeys, proxyBaseUrl, onClose]);
+
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-xs">
-      <div className="flex h-full w-full max-w-md flex-col border-l border-slate-800 bg-[#0b1120] p-6 shadow-2xl">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={t.byokTitle}
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-xs"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="flex h-full w-full max-w-md flex-col border-l border-slate-800 bg-[#0b1120] p-6 shadow-2xl"
+      >
         <div className="flex items-center justify-between border-b border-slate-800 pb-4">
           <div className="flex items-center gap-2">
             <KeyRound className="h-4 w-4 text-emerald-400" />
@@ -49,7 +73,7 @@ export function ByokDrawer({
         <div className="mt-5 flex-1 space-y-4 overflow-y-auto pr-1">
           <div>
             <label className="mb-1 block font-mono text-xs text-slate-300">
-              SN34 · BITMIND_API_KEY (Optional, 100 free/mo)
+              SN34 · BITMIND_API_KEY
             </label>
             <input
               type="password"
@@ -62,7 +86,7 @@ export function ByokDrawer({
 
           <div>
             <label className="mb-1 block font-mono text-xs text-slate-300">
-              SN64 · CHUTES_API_KEY (Optional TEE LLM chat)
+              SN64 · CHUTES_API_KEY
             </label>
             <input
               type="password"
@@ -75,7 +99,7 @@ export function ByokDrawer({
 
           <div>
             <label className="mb-1 block font-mono text-xs text-slate-300">
-              SN13 · MACROCOSMOS_API_KEY (Optional X/Reddit)
+              SN13 · MACROCOSMOS_API_KEY
             </label>
             <input
               type="password"
@@ -88,7 +112,7 @@ export function ByokDrawer({
 
           <div>
             <label className="mb-1 block font-mono text-xs text-slate-300">
-              SN22 · DESEARCH_API_KEY (Optional 6th Subnet)
+              SN22 · DESEARCH_API_KEY
             </label>
             <input
               type="password"
@@ -113,7 +137,9 @@ export function ByokDrawer({
           </div>
         </div>
 
-        <div className="mt-5 flex items-center gap-2 border-t border-slate-800 pt-4">
+        <div className="mt-4 text-center font-mono text-[11px] text-slate-500">{t.escHint}</div>
+
+        <div className="mt-3 flex items-center gap-2 border-t border-slate-800 pt-4">
           <button
             type="button"
             onClick={() => {

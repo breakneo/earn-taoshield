@@ -39,6 +39,13 @@ describe('@taoshield/core — extractors & anti-scam heuristics', () => {
     expect(findings.some((f) => f.id === 'mixed-script-homoglyph')).toBe(true);
   });
 
+  it('deduplicates same EVM address across mixed-case checksum and lowercase URL forms', () => {
+    const case2Text =
+      'Check Ethereum Mainnet Tether USD (USDT) ERC-20 smart contract address 0xdAC17F958D2ee523a2206206994597C13D831ec7 on https://etherscan.io/token/0xdac17f958d2ee523a2206206994597c13d831ec7';
+    const entities = extractEntities(case2Text);
+    expect(entities.evmAddresses).toEqual(['0xdAC17F958D2ee523a2206206994597C13D831ec7']);
+  });
+
   it('produces zero phishing triggers on clean official Ethereum USDT query', () => {
     const clean =
       'Inspect Ethereum Mainnet Tether USD (USDT) contract 0xdAC17F958D2ee523a2206206994597C13D831ec7 on https://etherscan.io/token/0xdac17f958d2ee523a2206206994597c13d831ec7';
@@ -200,7 +207,7 @@ describe('@taoshield/core — 6-subnet orchestration & verdicts (mocked network)
     expect(md).toContain('SN64');
   });
 
-  it('classifies real non-empty Ethereum contract with no phishing triggers as VERIFIED_SAFE', async () => {
+  it('classifies real non-empty Ethereum contract with no phishing triggers as VERIFIED_SAFE and never duplicates SN19 summary', async () => {
     const longBytecode = `0x${'6080604052'.repeat(160)}`;
     const report = await verifyClaim(
       {
@@ -212,6 +219,10 @@ describe('@taoshield/core — 6-subnet orchestration & verdicts (mocked network)
     expect(report.verdict).toBe('VERIFIED_SAFE');
     expect(report.riskScore).toBeLessThanOrEqual(20);
     expect(report.heuristics).toHaveLength(0);
+    const sn19 = report.subnets.find((s) => s.id === 'sn19');
+    expect(sn19?.summary.match(/Confirmed deployed contract/g)).toHaveLength(1);
+    const inspections = (sn19?.raw as { inspections?: unknown[] } | undefined)?.inspections;
+    expect(inspections).toHaveLength(1);
   });
 
   it('flags AI-generated synthetic screenshot in SN34 local forensics', async () => {
