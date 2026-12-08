@@ -1,11 +1,12 @@
 import { runSn13DataUniverse } from './adapters/sn13DataUniverse.js';
 import { runSn19Blockmachine, SN19_ENDPOINTS } from './adapters/sn19Blockmachine.js';
 import { runSn22Desearch, SN22_BASE_URL } from './adapters/sn22Desearch.js';
-import { runSn34Bitmind, SN34_BASE_URL } from './adapters/sn34Bitmind.js';
+import { fetchSaygmLiveModels, runSn28Saygm } from './adapters/sn28Saygm.js';
 import { fetchChutesLiveModels, runSn64Chutes } from './adapters/sn64Chutes.js';
 import { runSn6Numinous, SN6_BASE_URL } from './adapters/sn6Numinous.js';
 import { extractEntities } from './extractors.js';
 import { runAntiScamHeuristics } from './heuristics.js';
+import { analyzeImageForensics } from './imageForensics.js';
 import type {
   RiskLevel,
   SubnetHealthStatus,
@@ -38,28 +39,44 @@ export async function verifyClaim(
   );
   const heuristics = runAntiScamHeuristics(normalizedText, entities);
 
-  const [sn19, sn6, sn34Bundle, sn13, sn64Bundle, sn22] = await Promise.all([
+  // Built-in zero-dependency local binary/EXIF/C2PA media forensics (retained after SN34 BitMind API retirement notice)
+  const imageForensics = input.image ? analyzeImageForensics(input.image) : undefined;
+  const mediaRiskContribution = imageForensics
+    ? imageForensics.aiMarkersFound.length > 0
+      ? 36
+      : imageForensics.suspicionScore >= 20
+        ? 8
+        : 0
+    : 0;
+
+  const [sn19, sn6, sn64Bundle, sn28Bundle, sn13, sn22] = await Promise.all([
     runSn19Blockmachine(entities, options),
     runSn6Numinous(normalizedText, entities, options),
-    runSn34Bitmind(input.image, options),
-    runSn13DataUniverse(entities, options),
     runSn64Chutes(normalizedText, heuristics, options),
+    runSn28Saygm(normalizedText, heuristics, options),
+    runSn13DataUniverse(entities, options),
     runSn22Desearch(normalizedText, entities, options),
   ]);
 
-  const subnets: SubnetResult[] = [sn19, sn6, sn34Bundle.subnet, sn13, sn64Bundle.subnet, sn22];
+  const subnets: SubnetResult[] = [
+    sn19,
+    sn6,
+    sn64Bundle.subnet,
+    sn28Bundle.subnet,
+    sn13,
+    sn22,
+  ];
 
   // Deterministic, explainable risk aggregation (0..100)
-  const rawContribution = subnets.reduce((sum, s) => sum + s.riskContribution, 0);
+  const rawContribution =
+    subnets.reduce((sum, s) => sum + s.riskContribution, 0) + mediaRiskContribution;
 
-  // Baseline: if a verified non-empty contract is checked cleanly with zero heuristics, start low (12).
-  // Otherwise an unverified freeform rumor/claim starts at moderate caution baseline (28).
   const sn19Inspections = sn19.raw?.inspections ?? [];
   const hasVerifiedContract =
     sn19Inspections.length > 0 &&
     sn19Inspections.every((i) => i.isContract && !i.contradictsClaim && i.bytecodeSizeBytes >= 500);
   const hasContradictedContract = sn19Inspections.some((i) => i.contradictsClaim);
-  const hasAiForgedImage = (sn34Bundle.forensics?.aiMarkersFound.length ?? 0) > 0;
+  const hasAiForgedImage = (imageForensics?.aiMarkersFound.length ?? 0) > 0;
   const hasCriticalHeuristic = heuristics.some((h) => h.severity === 'critical');
 
   const isRumorOrUnconfirmed =
@@ -72,7 +89,11 @@ export async function verifyClaim(
     baseline = 18;
   } else if (isRumorOrUnconfirmed && heuristics.length === 0) {
     baseline = 38;
-  } else if (entities.evmAddresses.length === 0 && entities.domains.length === 0 && heuristics.length === 0) {
+  } else if (
+    entities.evmAddresses.length === 0 &&
+    entities.domains.length === 0 &&
+    heuristics.length === 0
+  ) {
     baseline = 30;
   }
 
@@ -84,8 +105,13 @@ export async function verifyClaim(
   } else if (hasCriticalHeuristic) {
     riskScore = Math.max(riskScore, 76);
   } else if (hasAiForgedImage && heuristics.length > 0) {
-    riskScore = Math.max(riskScore, 82);
-  } else if (hasVerifiedContract && heuristics.length === 0 && !hasAiForgedImage && !isRumorOrUnconfirmed) {
+    riskScore = Math.max(riskScore, 88);
+  } else if (
+    hasVerifiedContract &&
+    heuristics.length === 0 &&
+    !hasAiForgedImage &&
+    !isRumorOrUnconfirmed
+  ) {
     riskScore = Math.min(riskScore, 18);
   }
 
@@ -108,7 +134,7 @@ export async function verifyClaim(
     if (hasContradictedContract) reasons.push('SN19 proved cited "contract" is an empty EOA');
     if (hasAiForgedImage) {
       reasons.push(
-        `SN34/forensics flagged AI markers (${sn34Bundle.forensics?.aiMarkersFound.slice(0, 2).join(', ')})`,
+        `Local Media Forensics flagged AI generator signatures (${imageForensics?.aiMarkersFound.slice(0, 2).join(', ')})`,
       );
     }
     if (heuristics.length > 0) {
@@ -129,6 +155,11 @@ export async function verifyClaim(
     summary = `No direct scam contract or phishing payload was proven, but the claim remains uncorroborated across SN6 Numinous DKG & public feeds. Verify via official channels before acting.`;
   }
 
+  const costComparison = {
+    ...sn64Bundle.costComparison,
+    saygmBenchmark: sn28Bundle.benchmark,
+  };
+
   return {
     id: createReportId(),
     timestamp: new Date().toISOString(),
@@ -148,9 +179,9 @@ export async function verifyClaim(
     liveSubnetsCount,
     totalSubnetsCount: subnets.length,
     heuristics,
-    imageForensics: sn34Bundle.forensics,
+    imageForensics,
     subnets,
-    costComparison: sn64Bundle.costComparison,
+    costComparison,
   };
 }
 
@@ -210,14 +241,24 @@ export async function checkSubnetsHealth(
         detail: res.ok ? 'DKG API OK' : `HTTP ${res.status}`,
       };
     }),
-    ping('sn34', 34, 'BitMind', async () => {
-      const url = proxy ? `${proxy}/sn34/health` : `${SN34_BASE_URL}/health`;
-      const res = await fetchFn(url, { signal: AbortSignal.timeout(timeoutMs) });
-      const hasKey = Boolean(options.apiKeys?.bitmindApiKey?.trim());
+    ping('sn64', 64, 'Chutes', async () => {
+      const r = await fetchChutesLiveModels(options);
+      const hasKey = Boolean(options.apiKeys?.chutesApiKey?.trim());
       return {
-        ok: res.ok,
+        ok: r.ok,
         mode: hasKey ? 'LIVE · API KEY' : 'LIVE · KEYLESS',
-        detail: res.ok ? (hasKey ? 'GAS Live Key' : 'Health OK + Local Forensics') : `HTTP ${res.status}`,
+        detail: r.ok ? `${r.models.length} TEE/Open Models Live` : r.error ?? 'Error',
+      };
+    }),
+    ping('sn28', 28, 'SayGM', async () => {
+      const r = await fetchSaygmLiveModels(options);
+      const hasKey = Boolean(options.apiKeys?.saygmApiKey?.trim());
+      return {
+        ok: r.ok,
+        mode: hasKey ? 'LIVE · API KEY' : 'LIVE · KEYLESS',
+        detail: r.ok
+          ? `${r.models.length} Multi-Model Routes Live`
+          : r.error ?? 'Error',
       };
     }),
     ping('sn13', 13, 'Data Universe', async () => {
@@ -226,15 +267,6 @@ export async function checkSubnetsHealth(
         ok: true,
         mode: hasKey ? 'LIVE · API KEY' : 'FALLBACK · PUBLIC SIGNAL',
         detail: hasKey ? 'Macrocosmos Key Active' : 'Public Signal Fallback Ready',
-      };
-    }),
-    ping('sn64', 64, 'Chutes', async () => {
-      const r = await fetchChutesLiveModels(options);
-      const hasKey = Boolean(options.apiKeys?.chutesApiKey?.trim());
-      return {
-        ok: r.ok,
-        mode: hasKey ? 'LIVE · API KEY' : 'LIVE · KEYLESS',
-        detail: r.ok ? `${r.models.length} TEE/Open Models Live` : r.error ?? 'Error',
       };
     }),
     ping('sn22', 22, 'Desearch', async () => {
@@ -287,22 +319,28 @@ export function formatReportAsMarkdown(report: VerificationReport): string {
   if (report.imageForensics) {
     lines.push(
       '',
-      '## Image Forensics (SN34 / Local Metadata)',
+      '## Local Media Forensics (Zero-Dependency EXIF / C2PA / AI Metadata)',
       `- **Format**: ${report.imageForensics.format} (${report.imageForensics.width ?? '?'}x${report.imageForensics.height ?? '?'}, ${report.imageForensics.byteLength} bytes)`,
       `- **Verdict**: \`${report.imageForensics.verdict}\` (Suspicion Score: ${report.imageForensics.suspicionScore}/100)`,
       `- **AI Generator Markers**: ${report.imageForensics.aiMarkersFound.join(', ') || 'None detected'}`,
+      `- **Note**: Original SN34 BitMind Detection API announced retirement on Jan 1, 2027; TaoShield migrated the 6th active subnet slot to SN28 SayGM while retaining zero-dependency local media forensics.`,
     );
   }
 
   const c = report.costComparison;
   lines.push(
     '',
-    '## Decentralized vs Centralized Inference Economics (SN64 Chutes)',
-    `- **Source**: ${c.source} (${c.totalPublicModels} public models, ${c.teeModelsCount} TEE confidential)`,
-    `- **Featured Model**: \`${c.featuredModel.id}\` ($${c.featuredModel.inputUsdPer1M}/$${c.featuredModel.outputUsdPer1M} per 1M tokens)`,
+    '## Decentralized vs Centralized Inference Economics (SN64 Chutes + SN28 SayGM)',
+    `- **SN64 Chutes**: ${c.source} (${c.totalPublicModels} public models, ${c.teeModelsCount} TEE confidential) — \`${c.featuredModel.id}\` ($${c.featuredModel.inputUsdPer1M}/$${c.featuredModel.outputUsdPer1M} per 1M)`,
     `- **Blended Cost Savings**: **${c.savingsVsGpt4oPct}%** cheaper than OpenAI GPT-4o · **${c.savingsVsClaudePct}%** cheaper than Claude Sonnet`,
     `- **10,000 Verifications Cost**: SN64 Chutes **$${c.estimatedCostPer10kVerificationsUsd.chutesSn64}** vs GPT-4o $${c.estimatedCostPer10kVerificationsUsd.openAiGpt4o} vs Claude Sonnet $${c.estimatedCostPer10kVerificationsUsd.claudeSonnet}`,
   );
+
+  if (c.saygmBenchmark) {
+    lines.push(
+      `- **SN28 SayGM Cross-Check**: ${c.saygmBenchmark.source} (${c.saygmBenchmark.totalModels} live models, ${c.saygmBenchmark.confidentialModelsCount} confidential) — \`${c.saygmBenchmark.featuredModelId}\` (-${c.saygmBenchmark.savingsVsGpt4oPct}% vs GPT-4o)`,
+    );
+  }
 
   return lines.join('\n');
 }

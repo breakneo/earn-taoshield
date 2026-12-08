@@ -28,10 +28,10 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (p) => p.replace(/^\/api\/proxy\/sn6/, ''),
       },
-      '/api/proxy/sn34': {
-        target: 'https://api.bitmind.ai',
+      '/api/proxy/sn28': {
+        target: 'https://api.saygm.com',
         changeOrigin: true,
-        rewrite: (p) => p.replace(/^\/api\/proxy\/sn34/, ''),
+        rewrite: (p) => p.replace(/^\/api\/proxy\/sn28/, ''),
       },
       '/api/proxy/sn64': {
         target: 'https://llm.chutes.ai',

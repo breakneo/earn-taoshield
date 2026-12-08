@@ -125,6 +125,10 @@ export function EvidenceDetails({ heuristics, imageForensics, lang }: EvidenceDe
                 ))}
               </div>
             )}
+
+            <p className="mt-3 border-t border-slate-800/80 pt-2.5 text-[11px] leading-relaxed text-slate-400">
+              {t.imageForensicsNote}
+            </p>
           </div>
         )}
       </div>

@@ -1,4 +1,4 @@
-export type SubnetId = 'sn19' | 'sn6' | 'sn34' | 'sn13' | 'sn64' | 'sn22';
+export type SubnetId = 'sn19' | 'sn6' | 'sn64' | 'sn28' | 'sn13' | 'sn22';
 
 export type SubnetMode =
   | 'LIVE · KEYLESS'
@@ -27,12 +27,12 @@ export interface VerifyClaimInput {
   url?: string;
   /** Optional explicit EVM or SS58 address */
   address?: string;
-  /** Optional screenshot/image for SN34 deepfake & forensic check */
+  /** Optional screenshot/image for local binary & EXIF/C2PA media forensics */
   image?: ImageInput;
 }
 
 export interface ApiKeysConfig {
-  bitmindApiKey?: string;
+  saygmApiKey?: string;
   chutesApiKey?: string;
   macrocosmosApiKey?: string;
   desearchApiKey?: string;
@@ -153,6 +153,29 @@ export interface ChutesModelPricing {
   chuteId?: string;
 }
 
+export interface SaygmModelInfo {
+  id: string;
+  ownedBy?: string;
+  gatewayProvider?: string;
+  confidential: boolean;
+  available: boolean;
+  supportsChatCompletions: boolean;
+  inputUsdPer1M: number;
+  outputUsdPer1M: number;
+}
+
+export interface SaygmCostBenchmark {
+  source: 'SN28 LIVE PRICING' | 'ESTIMATED FALLBACK';
+  totalModels: number;
+  confidentialModelsCount: number;
+  chatCompatibleCount: number;
+  featuredModelId: string;
+  featuredInputUsdPer1M: number;
+  featuredOutputUsdPer1M: number;
+  blendedUsdPer1M: number;
+  savingsVsGpt4oPct: number;
+}
+
 export interface CostComparisonSummary {
   source: 'SN64 LIVE PRICING' | 'ESTIMATED FALLBACK';
   totalPublicModels: number;
@@ -170,6 +193,7 @@ export interface CostComparisonSummary {
     openAiGpt4o: number;
     claudeSonnet: number;
   };
+  saygmBenchmark?: SaygmCostBenchmark;
 }
 
 export interface VerificationReport {

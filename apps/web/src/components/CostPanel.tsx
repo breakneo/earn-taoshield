@@ -23,6 +23,17 @@ export function CostPanel({ cost, lang }: CostPanelProps) {
       color: 'bg-emerald-400',
       textColor: 'text-emerald-300',
     },
+    ...(cost.saygmBenchmark
+      ? [
+          {
+            label: `Bittensor SN28 SayGM (${cost.saygmBenchmark.featuredModelId})`,
+            cost: Number((cost.saygmBenchmark.blendedUsdPer1M * 20).toFixed(2)),
+            blended: cost.saygmBenchmark.blendedUsdPer1M,
+            color: 'bg-cyan-400',
+            textColor: 'text-cyan-300',
+          },
+        ]
+      : []),
     {
       label: 'OpenAI GPT-4o (Centralized Reference)',
       cost: cost.estimatedCostPer10kVerificationsUsd.openAiGpt4o,
