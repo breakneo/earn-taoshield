@@ -49,7 +49,7 @@ export function SubnetGrid({ subnets, lang }: SubnetGridProps) {
           <p className="text-xs text-slate-400">{t.topologySubtitle}</p>
         </div>
         <span className="font-mono text-xs text-slate-500">
-          Orthogonal Track 3 Integration · {subnets.length} Subnets
+          {t.orthogonalBadge} · {subnets.length} {t.subnetsUnit}
         </span>
       </div>
 
@@ -91,7 +91,8 @@ export function SubnetGrid({ subnets, lang }: SubnetGridProps) {
                       : 'text-slate-400'
                 }`}
               >
-                Risk {subnet.riskContribution > 0 ? `+${subnet.riskContribution}` : subnet.riskContribution}
+                {t.riskDeltaLabel}{' '}
+                {subnet.riskContribution > 0 ? `+${subnet.riskContribution}` : subnet.riskContribution}
               </span>
             </div>
 

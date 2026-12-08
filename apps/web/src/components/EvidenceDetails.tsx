@@ -51,7 +51,7 @@ export function EvidenceDetails({ heuristics, imageForensics, lang }: EvidenceDe
                 <p className="mt-1 text-xs leading-relaxed text-slate-400">{h.detail}</p>
                 {h.matchedText && (
                   <div className="mt-1.5 inline-block rounded bg-slate-900 px-2 py-0.5 font-mono text-[11px] text-rose-300">
-                    matched: &quot;{h.matchedText}&quot;
+                    {t.matchedPrefix}: &quot;{h.matchedText}&quot;
                   </div>
                 )}
               </div>
@@ -64,7 +64,7 @@ export function EvidenceDetails({ heuristics, imageForensics, lang }: EvidenceDe
             <div className="flex items-center justify-between gap-2">
               <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-100">
                 <FileSearch className="h-4 w-4 text-cyan-400" />
-                Image Binary & Metadata Forensics
+                {t.imageForensicsTitle}
               </span>
               <span
                 className={`rounded border px-2 py-0.5 font-mono text-[10px] font-medium ${
@@ -95,7 +95,7 @@ export function EvidenceDetails({ heuristics, imageForensics, lang }: EvidenceDe
             {imageForensics.aiMarkersFound.length > 0 && (
               <div className="mt-3">
                 <div className="font-mono text-[10px] uppercase text-slate-500">
-                  Detected AI Generator Signatures
+                  {t.detectedAiSignatures}
                 </div>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {imageForensics.aiMarkersFound.map((m) => (
@@ -113,7 +113,7 @@ export function EvidenceDetails({ heuristics, imageForensics, lang }: EvidenceDe
             {imageForensics.metadataSnippets.length > 0 && (
               <div className="mt-3 space-y-1">
                 <div className="font-mono text-[10px] uppercase text-slate-500">
-                  Raw Embedded Chunks
+                  {t.rawEmbeddedChunks}
                 </div>
                 {imageForensics.metadataSnippets.slice(0, 3).map((s, i) => (
                   <pre

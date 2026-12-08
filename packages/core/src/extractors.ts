@@ -102,9 +102,15 @@ export function extractEntities(
 ): ExtractedEntities {
   const combined = [text, extraUrl ?? '', extraAddress ?? ''].filter(Boolean).join('\n');
 
-  const evmSet = new Set<string>();
+  const evmByLower = new Map<string, string>();
   for (const m of combined.matchAll(EVM_ADDRESS_RE)) {
-    evmSet.add(m[0]);
+    const addr = m[0];
+    const key = addr.toLowerCase();
+    const existing = evmByLower.get(key);
+    // Prefer EIP-55 mixed-case checksum representation when both appear (e.g. text + lowercase explorer URL)
+    if (!existing || (existing === key && addr !== key)) {
+      evmByLower.set(key, addr);
+    }
   }
 
   const ss58Set = new Set<string>();
@@ -164,7 +170,7 @@ export function extractEntities(
   const suspectedBrandTargets = KNOWN_BRANDS.filter((b) => lower.includes(b));
 
   return {
-    evmAddresses: [...evmSet],
+    evmAddresses: [...evmByLower.values()],
     ss58Addresses: [...ss58Set],
     urls: [...urlSet],
     domains: [...domainSet],
