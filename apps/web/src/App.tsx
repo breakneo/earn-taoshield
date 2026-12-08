@@ -25,9 +25,9 @@ const STORAGE_PROXY_KEY = 'taoshield_proxy_v1';
 const SUBNET_SCAN_CHIPS = [
   'SN19 · Blockmachine RPC',
   'SN6 · Numinous DKG',
-  'SN34 · BitMind Forensics',
-  'SN13 · Data Universe',
   'SN64 · Chutes TEE',
+  'SN28 · SayGM Multi-Model',
+  'SN13 · Data Universe',
   'SN22 · Desearch',
 ];
 

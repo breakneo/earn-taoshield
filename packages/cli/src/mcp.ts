@@ -27,7 +27,7 @@ export const MCP_TOOLS = [
   {
     name: 'verify_web3_claim',
     description:
-      'Run full 6-subnet Bittensor Web3 anti-scam, contract bytecode, DKG consensus, image forensics, and phishing verification (SN19, SN6, SN34, SN13, SN64, SN22).',
+      'Run full 6-subnet Bittensor Web3 anti-scam, contract bytecode, DKG consensus, dual-network LLM pricing, local media forensics, and phishing verification (SN19, SN6, SN64, SN28, SN13, SN22).',
     inputSchema: {
       type: 'object',
       properties: {

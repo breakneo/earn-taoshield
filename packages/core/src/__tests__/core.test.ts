@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   analyzeImageForensics,
   buildCostComparison,
+  buildSaygmBenchmark,
   createSyntheticAiDemoImage,
   extractEntities,
   formatReportAsMarkdown,
@@ -55,7 +56,7 @@ describe('@taoshield/core — extractors & anti-scam heuristics', () => {
   });
 });
 
-describe('@taoshield/core — image forensics & cost comparison', () => {
+describe('@taoshield/core — local media forensics & dual-subnet cost comparison', () => {
   it('generates a standards-compliant PNG with ComfyUI/Flux/C2PA markers and detects them', () => {
     const synthetic = createSyntheticAiDemoImage();
     expect(synthetic.dataUrl?.startsWith('data:image/png;base64,')).toBe(true);
@@ -70,7 +71,7 @@ describe('@taoshield/core — image forensics & cost comparison', () => {
     expect(forensics.suspicionScore).toBeGreaterThanOrEqual(75);
   });
 
-  it('calculates real cost savings from SN64 Chutes model pricing', () => {
+  it('calculates real cost savings from SN64 Chutes and SN28 SayGM pricing', () => {
     const cost = buildCostComparison(
       [
         {
@@ -93,10 +94,27 @@ describe('@taoshield/core — image forensics & cost comparison', () => {
     expect(cost.teeModelsCount).toBe(2);
     expect(cost.savingsVsGpt4oPct).toBeGreaterThan(90);
     expect(cost.savingsVsClaudePct).toBeGreaterThan(90);
+
+    const saygm = buildSaygmBenchmark(
+      [
+        {
+          id: 'gpt-oss-20b',
+          confidential: true,
+          available: true,
+          supportsChatCompletions: true,
+          inputUsdPer1M: 0.0497,
+          outputUsdPer1M: 0.2132,
+        },
+      ],
+      'SN28 LIVE PRICING',
+    );
+    expect(saygm.totalModels).toBe(1);
+    expect(saygm.confidentialModelsCount).toBe(1);
+    expect(saygm.savingsVsGpt4oPct).toBeGreaterThan(95);
   });
 });
 
-describe('@taoshield/core — 6-subnet orchestration & verdicts (mocked network)', () => {
+describe('@taoshield/core — 6-subnet orchestration (SN19/SN6/SN64/SN28/SN13/SN22) & verdicts', () => {
   const createMockFetch = (opts: { contractCodeHex: string }) => {
     const mockFetch: typeof fetch = async (input, init) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -146,7 +164,9 @@ describe('@taoshield/core — 6-subnet orchestration & verdicts (mocked network)
       }
       if (url.includes('api.numinouslabs.io/api/v3/dkg/board')) {
         return new Response(
-          JSON.stringify({ miners: Array.from({ length: 85 }, (_, i) => ({ rank: i + 1, uid: i, score: 10 })) }),
+          JSON.stringify({
+            miners: Array.from({ length: 85 }, (_, i) => ({ rank: i + 1, uid: i, score: 10 })),
+          }),
           { status: 200 },
         );
       }
@@ -155,11 +175,6 @@ describe('@taoshield/core — 6-subnet orchestration & verdicts (mocked network)
       }
       if (url.includes('api.numinouslabs.io/api/v1/deep-research')) {
         return new Response(JSON.stringify({ found: false }), { status: 200 });
-      }
-      if (url.includes('api.bitmind.ai/health')) {
-        return new Response(JSON.stringify({ status: 'healthy', region: 'us-east', version: '1.0.0' }), {
-          status: 200,
-        });
       }
       if (url.includes('llm.chutes.ai/v1/models')) {
         return new Response(
@@ -176,6 +191,29 @@ describe('@taoshield/core — 6-subnet orchestration & verdicts (mocked network)
           { status: 200 },
         );
       }
+      if (url.includes('api.saygm.com/v1/models')) {
+        return new Response(
+          JSON.stringify({
+            object: 'list',
+            data: [
+              {
+                id: 'gpt-oss-20b',
+                owned_by: 'openai',
+                confidential: true,
+                available: true,
+                api_shapes: ['chat.completions'],
+                pricing: {
+                  dimensions: {
+                    input_per_mtok_ndollars: 49749000,
+                    output_per_mtok_ndollars: 213210000,
+                  },
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
       if (url.includes('api.desearch.ai/health')) {
         return new Response(JSON.stringify({ status: 'health' }), { status: 200 });
       }
@@ -184,7 +222,7 @@ describe('@taoshield/core — 6-subnet orchestration & verdicts (mocked network)
     return mockFetch;
   };
 
-  it('classifies spoofed airdrop with empty EOA contract as HIGH_RISK_SCAM across 6 subnets', async () => {
+  it('classifies spoofed airdrop with empty EOA contract as HIGH_RISK_SCAM across 6 active subnets including SN28', async () => {
     const report = await verifyClaim(
       {
         text: 'URGENT Official Foundation Announcement: claim 250 TAO via verified airdrop smart contract 0x1111111111111111111111111111111111111111 at https://tao-airdrop-claim.xyz/connect within 30 minutes!',
@@ -193,17 +231,24 @@ describe('@taoshield/core — 6-subnet orchestration & verdicts (mocked network)
     );
 
     expect(report.subnets).toHaveLength(6);
+    expect(report.subnets.map((s) => s.id)).toEqual(['sn19', 'sn6', 'sn64', 'sn28', 'sn13', 'sn22']);
     expect(report.verdict).toBe('HIGH_RISK_SCAM');
     expect(report.riskScore).toBeGreaterThanOrEqual(80);
-    expect(report.liveSubnetsCount).toBeGreaterThanOrEqual(5);
+    expect(report.liveSubnetsCount).toBe(5);
 
     const sn19 = report.subnets.find((s) => s.id === 'sn19');
     expect(sn19?.mode).toBe('LIVE · KEYLESS');
     expect(sn19?.summary).toContain('CONTRADICTION');
 
+    const sn28 = report.subnets.find((s) => s.id === 'sn28');
+    expect(sn28?.mode).toBe('LIVE · KEYLESS');
+    expect(sn28?.ok).toBe(true);
+    expect(report.costComparison.saygmBenchmark?.source).toBe('SN28 LIVE PRICING');
+
     const md = formatReportAsMarkdown(report);
     expect(md).toContain('HIGH_RISK_SCAM');
     expect(md).toContain('SN19');
+    expect(md).toContain('SN28');
     expect(md).toContain('SN64');
   });
 
@@ -225,7 +270,7 @@ describe('@taoshield/core — 6-subnet orchestration & verdicts (mocked network)
     expect(inspections).toHaveLength(1);
   });
 
-  it('flags AI-generated synthetic screenshot in SN34 local forensics', async () => {
+  it('flags AI-generated synthetic screenshot in built-in Local Media Forensics (Case 3 zero regression)', async () => {
     const report = await verifyClaim(
       {
         text: 'Guaranteed 120% daily APY insider leak screenshot proof — validate wallet at https://bittensor-stake-bonus.top/sync',
@@ -235,9 +280,8 @@ describe('@taoshield/core — 6-subnet orchestration & verdicts (mocked network)
     );
 
     expect(report.verdict).toBe('HIGH_RISK_SCAM');
+    expect(report.riskScore).toBeGreaterThanOrEqual(90);
     expect(report.imageForensics?.verdict).toBe('LIKELY_AI_GENERATED');
-    const sn34 = report.subnets.find((s) => s.id === 'sn34');
-    expect(sn34?.mode).toBe('FALLBACK · LOCAL');
-    expect(sn34?.riskContribution).toBeGreaterThan(20);
+    expect(report.summary).toContain('Local Media Forensics');
   });
 });

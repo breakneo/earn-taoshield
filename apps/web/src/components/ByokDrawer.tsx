@@ -73,13 +73,13 @@ export function ByokDrawer({
         <div className="mt-5 flex-1 space-y-4 overflow-y-auto pr-1">
           <div>
             <label className="mb-1 block font-mono text-xs text-slate-300">
-              SN34 · BITMIND_API_KEY
+              SN28 · SAYGM_API_KEY (Optional independent 2nd verifier)
             </label>
             <input
               type="password"
-              value={draft.bitmindApiKey ?? ''}
-              onChange={(e) => setDraft({ ...draft, bitmindApiKey: e.target.value })}
-              placeholder="bm_..."
+              value={draft.saygmApiKey ?? ''}
+              onChange={(e) => setDraft({ ...draft, saygmApiKey: e.target.value })}
+              placeholder="sgm_..."
               className="w-full rounded-lg border border-slate-700/80 bg-slate-950/80 px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-emerald-500/60 focus:outline-none"
             />
           </div>

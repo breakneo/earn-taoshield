@@ -8,7 +8,7 @@ const ROUTES = [
   { prefix: '/sn19/bnb', target: 'https://rpc-bnb.blockmachine.io', strip: true },
   { prefix: '/sn19/bittensor', target: 'https://rpc.blockmachine.io', strip: true },
   { prefix: '/sn6', target: 'https://api.numinouslabs.io', strip: false },
-  { prefix: '/sn34', target: 'https://api.bitmind.ai', strip: false },
+  { prefix: '/sn28', target: 'https://api.saygm.com', strip: false },
   { prefix: '/sn13', target: 'https://constellation.api.cloud.macrocosmos.ai', strip: false },
   { prefix: '/sn64', target: 'https://llm.chutes.ai', strip: false },
   { prefix: '/sn22', target: 'https://api.desearch.ai', strip: false },

@@ -11,7 +11,7 @@ import {
 
 export function readEnvApiKeys(): ApiKeysConfig {
   return {
-    bitmindApiKey: process.env.BITMIND_API_KEY,
+    saygmApiKey: process.env.SAYGM_API_KEY,
     chutesApiKey: process.env.CHUTES_API_KEY,
     macrocosmosApiKey: process.env.MACROCOSMOS_API_KEY,
     desearchApiKey: process.env.DESEARCH_API_KEY,
